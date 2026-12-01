@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import Animation from '../../components/Animation'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import { supabase } from '../../supabase'
 import { chatError, cursorFilter, mergeMessages } from '../../lib/chat'
 
 const PAGE_SIZE = 50
+const dayFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full' })
+const timeFormat = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'short' })
+
+function sameGroup(first, second) {
+  return first && second && first.day === second.day && first.sender_id === second.sender_id
+    && second.date - first.date <= 5 * 60_000
+}
 
 export default function Room({ id, user, onBack }) {
-  const [messages, setMessages] = useState([])
+  const [{ messages, hasNewMessages }, setHistory] = useState({ messages: [], hasNewMessages: false })
   const [room, setRoom] = useState(null)
   const [text, setText] = useState('')
   const [pending, setPending] = useState(null)
@@ -17,12 +26,17 @@ export default function Room({ id, user, onBack }) {
   const [hasOlder, setHasOlder] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
+  const [confirmation, setConfirmation] = useState(null)
   const latest = useRef(null)
   const oldest = useRef(null)
   const scrollRef = useRef(null)
   const shouldScroll = useRef(true)
+  const prependHeight = useRef(null)
   const sendingRef = useRef(false)
   const inputRef = useRef(null)
+  const roomRef = useRef(null)
+  const inviteRef = useRef(null)
   const restoreFocus = useRef(false)
   const exitRef = useRef(onBack)
   const syncRef = useRef(null)
@@ -31,14 +45,42 @@ export default function Room({ id, user, onBack }) {
   useEffect(() => { exitRef.current = onBack }, [onBack])
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
 
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const panel = roomRef.current
+    if (!viewport || !panel) return
+
+    function fitViewport() {
+      panel.style.setProperty('--chat-height', `${viewport.height}px`)
+      panel.style.setProperty('--chat-top', `${viewport.offsetTop}px`)
+      const log = scrollRef.current
+      if (log && shouldScroll.current) log.scrollTop = log.scrollHeight
+    }
+
+    fitViewport()
+    viewport.addEventListener('resize', fitViewport)
+    viewport.addEventListener('scroll', fitViewport)
+    return () => {
+      viewport.removeEventListener('resize', fitViewport)
+      viewport.removeEventListener('scroll', fitViewport)
+    }
+  }, [])
+
   const merge = useCallback((rows) => {
     const sorted = mergeMessages([], rows)
     if (!sorted.length) return
     if (!latest.current || mergeMessages([latest.current], sorted).at(-1).id !== latest.current.id) latest.current = sorted.at(-1)
-    setMessages((previous) => mergeMessages(previous, rows))
+    const following = shouldScroll.current
+    setHistory((previous) => {
+      const messages = mergeMessages(previous.messages, rows)
+      if (messages.length === previous.messages.length) return previous
+      const known = new Set(previous.messages.map((message) => message.id))
+      const incoming = rows.some((message) => message.sender_id !== user.id && !known.has(message.id))
+      return { messages, hasNewMessages: !following && (previous.hasNewMessages || incoming) }
+    })
     // Một request trước có thể đã lưu thành công dù client nhận lỗi mạng.
     setPending((previous) => previous && rows.some((m) => m.id === previous.id) ? null : previous)
-  }, [])
+  }, [user.id])
 
   useEffect(() => {
     let active = true
@@ -117,9 +159,22 @@ export default function Room({ id, user, onBack }) {
     }
   }, [id, merge])
 
-  useEffect(() => {
-    if (shouldScroll.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-  }, [messages])
+  useLayoutEffect(() => {
+    const log = scrollRef.current
+    if (prependHeight.current !== null) {
+      log.scrollTop += log.scrollHeight - prependHeight.current
+      prependHeight.current = null
+    } else if (shouldScroll.current) {
+      log.scrollTop = log.scrollHeight
+    }
+  }, [messages, hasOlder, loading])
+
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    input.style.height = 'auto'
+    input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
+    if (shouldScroll.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [text])
 
   useEffect(() => {
     if (restoreFocus.current && !sending && !pending) {
@@ -131,25 +186,24 @@ export default function Room({ id, user, onBack }) {
   async function loadOlder() {
     if (!oldest.current || loadingOlder || !online) return
     setLoadingOlder(true)
-    const height = scrollRef.current?.scrollHeight || 0
     try {
       const { data, error } = await supabase.from('chat_messages').select('*').eq('room_id', id)
         .or(cursorFilter(oldest.current, 'older')).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(PAGE_SIZE)
       if (error) throw error
       if (!aliveRef.current) return
       shouldScroll.current = false
+      prependHeight.current = scrollRef.current.scrollHeight
       const sorted = mergeMessages([], data)
       if (sorted.length) oldest.current = sorted[0]
       setHasOlder(data.length === PAGE_SIZE)
-      setMessages((previous) => mergeMessages(previous, data))
-      requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop += scrollRef.current.scrollHeight - height })
+      setHistory((previous) => ({ ...previous, messages: mergeMessages(previous.messages, data) }))
     } catch (err) { if (aliveRef.current) setError(chatError(err)) }
     finally { if (aliveRef.current) setLoadingOlder(false) }
   }
 
   async function send(event) {
     event.preventDefault()
-    if (sendingRef.current || !navigator.onLine || (!pending && !text.trim())) return
+    if (sendingRef.current || !navigator.onLine || !room || (!pending && !text.trim())) return
     const message = pending || { id: crypto.randomUUID(), content: text.trim() }
     sendingRef.current = true
     restoreFocus.current = true
@@ -162,9 +216,9 @@ export default function Room({ id, user, onBack }) {
       if (error) throw error
       if (!aliveRef.current) return
       // Chỉ đồng bộ theo thứ tự database để không bỏ sót tin đến cùng lúc.
-      setMessages((previous) => mergeMessages(previous, [data]))
-      setPending(null)
       shouldScroll.current = true
+      setHistory((previous) => ({ messages: mergeMessages(previous.messages, [data]), hasNewMessages: false }))
+      setPending(null)
       void syncRef.current?.()
     } catch (err) {
       if (aliveRef.current) setError(chatError(err) + ' Tin chưa xác nhận đã gửi; nhấn Gửi lại để kiểm tra/gửi với cùng mã tin.')
@@ -175,33 +229,130 @@ export default function Room({ id, user, onBack }) {
   }
 
   function goBack() {
-    if ((text.trim() || pending) && !window.confirm('Bạn còn tin chưa gửi hoặc chưa xác nhận. Vẫn quay về danh sách?')) return
-    onBack()
+    if (text.trim() || pending) {
+      setConfirmation({
+        title: 'Quay về danh sách?',
+        description: 'Bạn còn tin chưa gửi hoặc chưa xác nhận. Bản nháp trong phòng sẽ mất khi quay về.',
+        label: 'Về danh sách',
+        action: () => onBack(),
+      })
+    } else onBack()
   }
+
+  function handleComposerKey(event) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || window.matchMedia('(pointer: coarse)').matches) return
+    event.preventDefault()
+    event.currentTarget.form.requestSubmit()
+  }
+
+  function clearNewMessages() {
+    setHistory((previous) => previous.hasNewMessages ? { ...previous, hasNewMessages: false } : previous)
+  }
+
+  function handleLogScroll(event) {
+    const log = event.currentTarget
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80
+    shouldScroll.current = nearBottom
+    if (nearBottom && hasNewMessages) clearNewMessages()
+  }
+
+  function showLatest() {
+    const log = scrollRef.current
+    shouldScroll.current = true
+    log.scrollTop = log.scrollHeight
+    log.focus({ preventScroll: true })
+    clearNewMessages()
+  }
+
+  const today = new Date().toDateString()
+  const datedMessages = messages.map((message) => {
+    const date = new Date(message.created_at)
+    return { ...message, date, day: date.toDateString() }
+  })
 
   async function copy() {
+    setCopyError('')
     try { await navigator.clipboard.writeText(id); setCopied(true) }
-    catch { setError('Hãy chọn và sao chép ID phòng bên trên.') }
+    catch {
+      setCopied(false)
+      setCopyError('Hãy chọn và sao chép ID phòng trong ô bên trên.')
+    }
   }
 
-  return <section className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white sm:h-[75dvh]">
-    <header className="shrink-0 border-b border-gray-200 p-4">
-      <div className="flex items-start justify-between gap-3"><h2 className="min-w-0 break-words font-semibold">{room?.name || 'Phòng chat'}</h2><button onClick={goBack} className="shrink-0 py-1 text-sm underline underline-offset-4">Về danh sách</button></div>
-      <label htmlFor="room-invite" className="mt-3 block text-sm text-gray-500">ID phòng</label><div className="mt-1 flex gap-2"><input id="room-invite" readOnly value={id} className="min-w-0 flex-1 rounded border border-gray-200 bg-gray-50 p-2 font-mono text-sm" /><button onClick={copy} className="min-h-11 shrink-0 rounded border border-gray-300 px-3 text-sm">{copied ? 'Đã chép' : 'Sao chép'}</button></div>
-      <p role="status" className="mt-2 text-sm text-gray-500">{!online ? 'Mất mạng · tin nhắn của bạn chưa bị xóa' : connected ? 'Đã kết nối' : 'Đang kết nối lại · tự kiểm tra tin mới'}</p>
+  return <section ref={roomRef} aria-labelledby="chat-room-name" className="fixed inset-x-0 top-[var(--chat-top,0px)] z-10 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden bg-white sm:static sm:z-auto sm:h-[75dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-sm">
+    <header className="shrink-0 border-b border-violet-100 bg-gradient-to-br from-violet-50 to-white px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:py-3">
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={goBack} className="min-h-11 rounded-lg px-2 text-sm font-medium text-violet-800 hover:bg-violet-100"><span aria-hidden="true">← </span>Về danh sách</button>
+        <button aria-haspopup="dialog" onClick={() => { setCopyError(''); inviteRef.current.showModal() }} className="min-h-11 rounded-lg bg-violet-100 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-200">Mời bạn</button>
+      </div>
+      <h2 id="chat-room-name" className="line-clamp-2 wrap-anywhere text-xl font-bold tracking-tight">{room?.name || 'Phòng chat'}</h2>
+      <div role="status" className="mt-1 flex min-h-7 items-center gap-2 text-sm text-slate-600">
+        {online ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+          : <Animation name="no-internet" className="size-7 shrink-0" />}
+        <span>{!online ? 'Mất mạng · tin nhắn của bạn chưa bị xóa' : connected ? 'Đã kết nối' : 'Đang kết nối lại · tự kiểm tra tin mới'}</span>
+      </div>
+      <dialog ref={inviteRef} aria-labelledby="room-invite-title" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/40">
+        <h3 id="room-invite-title" className="text-lg font-bold">Mời bạn</h3>
+        <label htmlFor="room-invite" className="mt-2 block text-sm font-medium text-slate-600">ID phòng</label>
+        <div className="mt-1 flex gap-2">
+          <input id="room-invite" readOnly value={id} className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white p-2 font-mono text-sm" />
+          <button onClick={copy} className="min-h-11 shrink-0 rounded-lg border border-violet-200 bg-white px-3 text-sm font-semibold text-violet-800 hover:bg-violet-50">
+            {copied ? 'Đã chép' : 'Sao chép'}
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-slate-600">Bất kỳ ai đã đăng nhập và có ID đều có thể tham gia.</p>
+        {copied && <span role="status" className="sr-only">Đã sao chép ID phòng.</span>}
+        {copyError && <p role="alert" className="mt-2 text-sm text-red-700">{copyError}</p>}
+        <form method="dialog" className="mt-3 flex justify-end">
+          <button className="min-h-11 rounded-lg px-3 text-sm font-medium text-violet-800 hover:bg-violet-50">Đóng</button>
+        </form>
+      </dialog>
     </header>
-    <div ref={scrollRef} onScroll={() => { const box = scrollRef.current; shouldScroll.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80 }} role="log" aria-live="polite" aria-label="Tin nhắn trong phòng" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={scrollRef} onScroll={handleLogScroll} tabIndex={0} role="log" aria-live="polite" aria-label="Tin nhắn trong phòng" className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-600 [overflow-anchor:none]">
       {hasOlder && <button disabled={loadingOlder || !online} onClick={loadOlder} className="mx-auto block min-h-11 rounded border border-gray-300 px-4 text-sm disabled:opacity-50">{loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ'}</button>}
-      {loading && <p role="status" className="text-center text-gray-500">Đang tải tin nhắn…</p>}
-      {!loading && !messages.length && <p className="py-6 text-center text-gray-500">Chưa có tin nhắn. Chia sẻ ID để mời bạn vào phòng.</p>}
-      {messages.map((message) => <div key={message.id} className={`flex ${message.sender_id === user.id ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[85%] rounded-lg px-4 py-3 ${message.sender_id === user.id ? 'bg-gray-900 text-white' : 'bg-gray-100'}`}><p className="mb-1 text-sm font-semibold">{message.sender_id === user.id ? 'Bạn' : message.sender_name}</p><p className="whitespace-pre-wrap break-words">{message.content}</p><time className="mt-2 block text-xs opacity-70" dateTime={message.created_at}>{new Date(message.created_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</time></div></div>)}
-      {pending && <div className="ml-auto max-w-[85%] rounded-lg border border-dashed border-gray-400 p-3"><p className="whitespace-pre-wrap break-words">{pending.content}</p><p role="status" className="mt-2 text-sm text-gray-500">{sending ? 'Đang gửi…' : 'Chưa xác nhận đã gửi'}</p></div>}
+      {loading && <div role="status" className="text-center text-slate-600">
+        <Animation name="chat-loading" loop className="mx-auto size-16" />
+        <p>Đang tải tin nhắn…</p>
+      </div>}
+      {!loading && !messages.length && <p className="py-6 text-center text-slate-600">Chưa có tin nhắn. Hãy gửi lời chào đầu tiên.</p>}
+      {datedMessages.map((message, index) => {
+        const previous = datedMessages[index - 1]
+        const startsDay = previous?.day !== message.day
+        const startsGroup = !sameGroup(previous, message)
+        const endsGroup = !sameGroup(message, datedMessages[index + 1])
+        const own = message.sender_id === user.id
+        return <Fragment key={message.id}>
+          {startsDay && <p className="my-4 flex items-center gap-3 text-xs font-medium text-slate-600 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
+            {message.day === today ? 'Hôm nay' : dayFormat.format(message.date)}
+          </p>}
+          <div className={`flex ${startsGroup && !startsDay ? 'mt-4' : 'mt-1'} ${own ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2 ${own ? 'rounded-br-md bg-violet-700 text-white' : 'rounded-bl-md border border-slate-200 bg-white'}`}>
+              {startsGroup && <p className="mb-1 wrap-anywhere text-sm font-semibold">{own ? 'Bạn' : message.sender_name}</p>}
+              <p className="wrap-anywhere whitespace-pre-wrap">{message.content}</p>
+              {endsGroup && <time className={`mt-1 block text-xs ${own ? 'text-violet-100' : 'text-slate-600'}`} dateTime={message.created_at}>{timeFormat.format(message.date)}</time>}
+            </div>
+          </div>
+        </Fragment>
+      })}
+      {pending && <div className="mt-4 ml-auto max-w-[85%] rounded-2xl border border-dashed border-violet-300 bg-violet-50 p-3"><p className="wrap-anywhere whitespace-pre-wrap">{pending.content}</p><p role="status" className="mt-2 text-sm text-slate-600">{sending ? 'Đang gửi…' : 'Chưa xác nhận đã gửi'}</p></div>}
+    </div>
+    {hasNewMessages && <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center px-2">
+      <span role="status" className="sr-only">Có tin nhắn mới</span>
+      <button onClick={showLatest} className="pointer-events-auto min-h-11 rounded-full border border-violet-200 bg-white px-4 text-sm font-semibold text-violet-800 shadow-sm hover:bg-violet-50">Có tin nhắn mới <span aria-hidden="true">↓</span></button>
+    </div>}
     </div>
     {error && <p role="alert" className="max-h-24 shrink-0 overflow-y-auto px-4 pb-2 text-sm text-red-700">{error}</p>}
-    <form onSubmit={send} className="flex shrink-0 gap-2 border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <input ref={inputRef} aria-label="Tin nhắn" value={text} onChange={(e) => setText(e.target.value)} disabled={sending || !!pending} maxLength={2000} placeholder={pending ? 'Gửi lại tin đang chờ trước' : 'Nhập tin nhắn…'} className="min-w-0 flex-1 rounded-md border border-gray-300 p-3 disabled:bg-gray-50" />
-      <button disabled={sending || !online || !room || (!pending && !text.trim())} className="min-h-11 shrink-0 rounded-md bg-gray-900 px-4 font-medium text-white disabled:opacity-50">{sending ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Gửi'}</button>
+    <form onSubmit={send} className="flex shrink-0 items-end gap-2 border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <textarea ref={inputRef} aria-label="Tin nhắn" rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={handleComposerKey} disabled={sending || !!pending} maxLength={2000} placeholder={pending ? 'Gửi lại tin đang chờ trước' : 'Nhập tin nhắn…'} className="max-h-[min(7.125rem,30dvh)] min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-base leading-6 focus:border-violet-600 focus:outline-2 focus:outline-violet-600 disabled:bg-slate-50" />
+      <button disabled={sending || !online || !room || (!pending && !text.trim())} className="min-h-11 shrink-0 rounded-xl bg-violet-700 px-4 font-semibold text-white hover:bg-violet-800 disabled:opacity-50">{sending ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Gửi'}</button>
     </form>
-    {pending && !sending && <button className="pb-3 text-sm underline" onClick={() => { if (window.confirm('Tin có thể đã được lưu nếu mạng bị ngắt khi trả kết quả. Bỏ trạng thái chờ để soạn tin khác?')) { setPending(null); setError('') } }}>Bỏ trạng thái chờ</button>}
+    {pending && !sending && <button className="min-h-11 shrink-0 px-3 text-sm text-violet-800 underline" onClick={() => setConfirmation({
+      title: 'Bỏ trạng thái chờ?',
+      description: 'Tin nhắn có thể đã được lưu nếu mất mạng khi máy chủ trả kết quả. Bạn sẽ có thể soạn tin khác.',
+      label: 'Bỏ trạng thái chờ',
+      action: () => { setPending(null); setError('') },
+    })}>Bỏ trạng thái chờ</button>}
+    <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
   </section>
 }

@@ -1,8 +1,25 @@
 import { useEffect, useState } from 'react'
+import Animation from '../../components/Animation'
 import { supabase } from '../../supabase'
 import RoomsPage from '../rooms/RoomsPage'
 
-const inputStyle = 'mt-2 w-full rounded-md border border-gray-300 p-3'
+const inputStyle = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base font-normal text-slate-900 focus:border-violet-600 focus:outline-2 focus:outline-violet-600'
+const primaryStyle = 'min-h-12 w-full rounded-xl bg-violet-700 px-4 py-3 font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50'
+const secondaryStyle = 'min-h-11 rounded-lg font-semibold text-violet-800 hover:text-violet-950 hover:underline disabled:opacity-50'
+
+function PasswordField({ id, label, ...inputProps }) {
+  const [visible, setVisible] = useState(false)
+
+  return <div>
+    <label htmlFor={id} className="block text-sm font-medium">{label}</label>
+    <div className="relative mt-2">
+      <input {...inputProps} id={id} required type={visible ? 'text' : 'password'} autoCapitalize="none" spellCheck={false} className={`${inputStyle} pr-16`} />
+      <button type="button" aria-controls={id} aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLocaleLowerCase('vi')}`} onClick={() => setVisible((value) => !value)} className="absolute inset-y-0.5 right-0.5 min-w-14 rounded-lg px-2 text-sm font-semibold text-violet-800 hover:bg-violet-50">
+        {visible ? 'Ẩn' : 'Hiện'}
+      </button>
+    </div>
+  </div>
+}
 
 export default function AuthPage() {
   const [session, setSession] = useState(null)
@@ -100,24 +117,37 @@ export default function AuthPage() {
   if (!loading && session && !updating && mode !== 'updated') return <RoomsPage key={session.user.id} session={session} onLogout={logout} signingOut={busy} logoutError={error} />
   const title = { login: 'Đăng nhập', register: 'Đăng ký', forgot: 'Quên mật khẩu', update: 'Đặt mật khẩu mới', updated: 'Đã đổi mật khẩu' }[mode]
 
-  return <main className="flex min-h-dvh items-center justify-center bg-gray-50 p-4 text-gray-900">
-    <section className="w-full max-w-sm rounded-lg border border-gray-200 bg-white p-6 sm:p-8">
+  return <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-3 text-slate-900 sm:p-6">
+    <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      <header className="flex items-center gap-3 border-b border-violet-100 bg-linear-to-br from-violet-100 via-violet-50 to-white px-5 py-5 sm:px-8 sm:py-6">
+        <img src="/favicon.svg" alt="" width="44" height="44" className="size-11 shrink-0" />
+        <span className="text-xl font-bold tracking-tight text-violet-950">Chitchat</span>
+        {!loading && mode === 'login' && <Animation name="chat-conversation" loop className="ml-auto size-11 shrink-0" />}
+      </header>
+      <section aria-labelledby={loading ? undefined : 'auth-title'} className="p-5 sm:p-8">
       {loading ? <p role="status">Đang tải phiên đăng nhập…</p> : <>
-        <h1 className="text-xl font-semibold">{title}</h1>
-        <p className="mt-2 text-sm text-gray-500">{forgot ? 'Nhập email để nhận liên kết đặt lại mật khẩu.' : updating ? 'Nhập và xác nhận mật khẩu mới.' : mode === 'updated' ? 'Mật khẩu của tài khoản đã được thay đổi.' : 'Kết nối và trò chuyện với mọi người.'}</p>
-        {mode === 'updated' ? <button onClick={() => changeMode('login')} className="mt-5 w-full rounded-md bg-gray-900 p-3 text-white">Tiếp tục</button> : <form onSubmit={submit} className="mt-6 space-y-4">
-          {registering && <label className="block text-sm font-medium">Tên hiển thị<input required maxLength={50} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} className={inputStyle} /></label>}
-          {!updating && <label className="block text-sm font-medium">Email<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputStyle} /></label>}
-          {!forgot && <label className="block text-sm font-medium">{updating ? 'Mật khẩu mới' : 'Mật khẩu'}<input required type="password" minLength={registering || updating ? 8 : undefined} autoComplete={registering || updating ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} className={inputStyle} /></label>}
-          {(registering || updating) && <><p className="text-sm text-gray-500">Dùng ít nhất 8 ký tự.</p><label className="block text-sm font-medium">Xác nhận mật khẩu<input required type="password" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} className={inputStyle} /></label></>}
-          <button disabled={busy} className="w-full rounded-md bg-gray-900 p-3 font-semibold text-white disabled:opacity-50">{busy ? 'Đang xử lý…' : forgot ? 'Gửi email đặt lại' : updating ? 'Lưu mật khẩu mới' : title}</button>
+        <h1 id="auth-title" className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+        {forgot && <p className="mt-2 text-sm text-slate-600">Nhập email để nhận liên kết đặt lại mật khẩu.</p>}
+        {mode === 'updated' ? <button onClick={() => changeMode('login')} className={`mt-5 ${primaryStyle}`}>Tiếp tục vào phòng trò chuyện</button> : <form onSubmit={submit} className="mt-5 space-y-4">
+          {registering && <label className="block text-sm font-medium">Tên hiển thị<input required maxLength={50} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} className={`mt-2 ${inputStyle}`} /></label>}
+          {!updating && <label className="block text-sm font-medium">Email<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={`mt-2 ${inputStyle}`} /></label>}
+          {!forgot && <div>
+            <PasswordField key={mode} id="auth-password" label={updating ? 'Mật khẩu mới' : 'Mật khẩu'} minLength={registering || updating ? 8 : undefined} autoComplete={registering || updating ? 'new-password' : 'current-password'} aria-describedby={registering || updating ? 'password-hint' : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
+            {(registering || updating) && <p id="password-hint" className="mt-1.5 text-sm text-slate-600">Dùng ít nhất 8 ký tự.</p>}
+            {mode === 'login' && <div className="flex justify-end"><button type="button" disabled={busy} onClick={() => changeMode('forgot')} className={`text-sm ${secondaryStyle}`}>Quên mật khẩu?</button></div>}
+          </div>}
+          {(registering || updating) && <PasswordField key={mode} id="auth-confirmation" label="Xác nhận mật khẩu" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />}
+          {error && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+          <button disabled={busy} className={primaryStyle}>{busy ? 'Đang xử lý…' : forgot ? 'Gửi email đặt lại' : updating ? 'Lưu mật khẩu mới' : title}</button>
         </form>}
-        {mode === 'login' && <button disabled={busy} onClick={() => changeMode('forgot')} className="mt-3 min-h-11 text-sm underline underline-offset-4">Quên mật khẩu?</button>}
-        {(mode === 'login' || registering) && <p className="mt-4 text-center text-sm text-gray-500">{registering ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}<button disabled={busy} onClick={() => changeMode(registering ? 'login' : 'register')} className="min-h-11 font-semibold text-gray-900 underline underline-offset-4">{registering ? 'Đăng nhập' : 'Đăng ký'}</button></p>}
-        {(forgot || updating) && <button disabled={busy} onClick={() => { if (updating && session) void logout(); else changeMode('login') }} className="mt-4 min-h-11 text-sm underline">Quay lại đăng nhập</button>}
+        {(mode === 'login' || registering) && <p className="mt-4 border-t border-slate-200 pt-2 text-center text-sm text-slate-600">{registering ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}<button disabled={busy} onClick={() => changeMode(registering ? 'login' : 'register')} className={secondaryStyle}>{registering ? 'Đăng nhập' : 'Đăng ký'}</button></p>}
+        {(forgot || updating) && <button disabled={busy} onClick={() => { if (updating && session) void logout(); else changeMode('login') }} className={`mt-3 text-sm ${secondaryStyle}`}>Quay lại đăng nhập</button>}
       </>}
-      {error && <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {notice && <p role="status" className="mt-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-    </section>
+      {notice && <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">
+        {forgot && <Animation name="email-sent" className="size-12 shrink-0" />}
+        <p>{notice}</p>
+      </div>}
+      </section>
+    </div>
   </main>
 }

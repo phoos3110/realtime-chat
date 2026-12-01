@@ -1,11 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { supabase } from '../../supabase'
 import JoinedRooms from './JoinedRooms'
 import Room from './Room'
 import { chatError } from '../../lib/chat'
 
-const inputStyle = 'mt-2 w-full rounded-md border border-gray-300 p-3 outline-none focus:border-gray-600'
-const buttonStyle = 'rounded-md bg-gray-900 px-5 py-3 font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50'
+const buttonStyle = 'min-h-11 rounded-xl bg-violet-700 px-4 py-2.5 font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50'
 
 export default function RoomsPage({ session, onLogout, signingOut, logoutError }) {
   const [room, setRoom] = useState(null)
@@ -14,9 +13,18 @@ export default function RoomsPage({ session, onLogout, signingOut, logoutError }
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [action, setAction] = useState('create')
+  const dialogRef = useRef(null)
+  const creating = action === 'create'
   const name = session.user.user_metadata.display_name || session.user.email?.split('@')[0] || 'Người dùng'
 
-  async function openRoom(event, creating = false) {
+  function showRoomForm(nextAction) {
+    setAction(nextAction)
+    setError('')
+    dialogRef.current.showModal()
+  }
+
+  async function openRoom(event) {
     event.preventDefault()
     if (busy) return
     if (creating && (!roomName.trim() || roomName.trim().length > 100)) {
@@ -35,24 +43,48 @@ export default function RoomsPage({ session, onLogout, signingOut, logoutError }
         ? await supabase.rpc('create_chat_room', { room_name: roomName.trim() })
         : await supabase.rpc('open_chat_room', { invite: id })
       if (error) throw error
+      dialogRef.current.close()
+      setInvite('')
+      setRoomName('')
+      setNotice('')
       setRoom(data)
     } catch (err) { setError(chatError(err)) }
     finally { setBusy(false) }
   }
 
-  return <main className="min-h-dvh bg-gray-50 px-3 py-4 text-gray-900 sm:px-4 sm:py-8">
+  return <main className="min-h-dvh bg-slate-50 px-3 py-4 text-slate-900 sm:px-6 sm:py-8">
     <div className="mx-auto max-w-3xl">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-semibold">Phòng trò chuyện</h1><p className="mt-1 text-gray-500">Xin chào, {name}</p></div><button onClick={onLogout} disabled={signingOut} className="rounded-md border border-gray-300 bg-white px-4 py-2 disabled:opacity-50">{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button></header>
+      <header className={`mb-5 items-center justify-between gap-3 ${room ? 'hidden sm:flex' : 'flex'}`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <img src="/favicon.svg" alt="" width="40" height="40" className="size-10 shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight">Chitchat</h1>
+            <p className="truncate text-sm text-slate-600">Xin chào, {name}</p>
+          </div>
+        </div>
+        <button onClick={onLogout} disabled={signingOut} className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-50">{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
+      </header>
       {notice && <p role="status" className="mb-4 rounded-md bg-gray-100 p-3 text-sm">{notice}</p>}
       {logoutError && <p role="alert" className="mb-4 text-red-700">{logoutError}</p>}
       {room ? <Room key={room} id={room} user={session.user} onBack={(message) => { setRoom(null); setError(''); setNotice(message || '') }} /> : <>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <section className="rounded-lg border border-gray-200 bg-white p-6"><h2 className="text-lg font-semibold">Tạo phòng mới</h2><form onSubmit={(e) => openRoom(e, true)} className="mt-4"><label className="block text-sm font-medium">Tên phòng<input required maxLength={100} value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Ví dụ: Nhóm bạn thân" className={inputStyle} /></label><button disabled={busy || !roomName.trim()} className={`${buttonStyle} mt-4 w-full`}>{busy ? 'Đang xử lý…' : 'Tạo phòng'}</button></form></section>
-          <section className="rounded-lg border border-gray-200 bg-white p-6"><h2 className="text-lg font-semibold">Tham gia phòng</h2><form onSubmit={openRoom} className="mt-4"><label className="block text-sm font-medium">ID phòng<input required value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="Dán ID phòng vào đây" autoComplete="off" spellCheck={false} className={inputStyle} /></label><button disabled={busy || !invite.trim()} className={`${buttonStyle} mt-4 w-full`}>{busy ? 'Đang xử lý…' : 'Vào phòng'}</button></form></section>
-        </div>
-        <JoinedRooms userId={session.user.id} onOpen={(id) => { setRoom(id); setError('') }} />
-        <p className="mt-5 text-sm text-gray-500">Ai có ID và đã đăng nhập đều có thể tham gia. Chỉ chia sẻ ID với người bạn muốn mời.</p>
-        {error && <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <JoinedRooms userId={session.user.id} onOpen={(id) => { setRoom(id); setNotice('') }}>
+          <button aria-haspopup="dialog" onClick={() => showRoomForm('join')} className="min-h-11 rounded-xl bg-violet-50 px-4 py-2.5 font-semibold text-violet-800 hover:bg-violet-100">Tham gia phòng</button>
+          <button aria-haspopup="dialog" onClick={() => showRoomForm('create')} className={buttonStyle}><span aria-hidden="true" className="mr-1">+</span> Tạo phòng</button>
+        </JoinedRooms>
+        <dialog ref={dialogRef} aria-labelledby="room-form-title" onCancel={(event) => { if (busy) event.preventDefault() }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/40 sm:p-6">
+          <h2 id="room-form-title" className="text-xl font-bold">{creating ? 'Tạo phòng mới' : 'Tham gia phòng'}</h2>
+          <form onSubmit={openRoom} className="mt-4">
+            <label className="block text-sm font-medium">
+              {creating ? 'Tên phòng' : 'ID phòng'}
+              <input required maxLength={creating ? 100 : undefined} value={creating ? roomName : invite} onChange={(event) => (creating ? setRoomName : setInvite)(event.target.value)} placeholder={creating ? 'Ví dụ: Nhóm bạn thân' : 'Dán ID phòng vào đây'} autoComplete="off" spellCheck={creating} aria-invalid={Boolean(error)} aria-describedby={error ? 'room-form-error' : undefined} className="mt-2 w-full rounded-xl border border-slate-300 p-3 focus:border-violet-600 focus:outline-2 focus:outline-violet-600" />
+            </label>
+            {error && <p id="room-form-error" role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={busy} onClick={() => dialogRef.current.close()} className="min-h-11 rounded-xl px-4 text-sm font-medium hover:bg-slate-100 disabled:opacity-50">Hủy</button>
+              <button disabled={busy || !(creating ? roomName : invite).trim()} className={buttonStyle}>{busy ? 'Đang xử lý…' : creating ? 'Tạo phòng' : 'Vào phòng'}</button>
+            </div>
+          </form>
+        </dialog>
       </>}
     </div>
   </main>
