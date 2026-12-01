@@ -4,7 +4,7 @@ import JoinedRooms from './JoinedRooms'
 import Room from './Room'
 import { chatError } from '../../lib/chat'
 
-const buttonStyle = 'min-h-11 rounded-xl bg-violet-700 px-4 py-2.5 font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50'
+const buttonStyle = 'min-h-11 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50'
 
 export default function RoomsPage({ session, onLogout, signingOut, logoutError }) {
   const [room, setRoom] = useState(null)
@@ -52,23 +52,23 @@ export default function RoomsPage({ session, onLogout, signingOut, logoutError }
     finally { setBusy(false) }
   }
 
-  return <main className="min-h-dvh bg-slate-50 px-3 py-4 text-slate-900 sm:px-6 sm:py-8">
-    <div className="mx-auto max-w-3xl">
-      <header className={`mb-5 items-center justify-between gap-3 ${room ? 'hidden sm:flex' : 'flex'}`}>
+  return <main className="min-h-dvh bg-canvas px-4 py-4 text-ink sm:px-8 sm:py-8">
+    <div className="mx-auto max-w-5xl">
+      <header className={`mb-7 items-center justify-between gap-3 border-b border-brand-100 pb-4 sm:mb-8 ${room ? 'hidden sm:flex' : 'flex'}`}>
         <div className="flex min-w-0 items-center gap-3">
           <img src="/favicon.svg" alt="" width="40" height="40" className="size-10 shrink-0" />
           <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight">Chitchat</h1>
-            <p className="truncate text-sm text-slate-600">Xin chào, {name}</p>
+            <h1 className="text-xl font-extrabold tracking-tight">Chitchat</h1>
+            <p className="truncate text-xs text-slate-600 sm:text-sm">Xin chào, {name}</p>
           </div>
         </div>
-        <button onClick={onLogout} disabled={signingOut} className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-50">{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
+        <button onClick={onLogout} disabled={signingOut} className="min-h-11 shrink-0 rounded-xl border border-brand-100 bg-white px-3 text-sm font-bold text-brand-900 hover:bg-brand-50 disabled:opacity-50 sm:px-4">{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
       </header>
       {notice && <p role="status" className="mb-4 rounded-md bg-gray-100 p-3 text-sm">{notice}</p>}
       {logoutError && <p role="alert" className="mb-4 text-red-700">{logoutError}</p>}
       {room ? <Room key={room} id={room} user={session.user} onBack={(message) => { setRoom(null); setError(''); setNotice(message || '') }} /> : <>
         <JoinedRooms userId={session.user.id} onOpen={(id) => { setRoom(id); setNotice('') }}>
-          <button aria-haspopup="dialog" onClick={() => showRoomForm('join')} className="min-h-11 rounded-xl bg-violet-50 px-4 py-2.5 font-semibold text-violet-800 hover:bg-violet-100">Tham gia phòng</button>
+          <button aria-haspopup="dialog" onClick={() => showRoomForm('join')} className="min-h-11 rounded-xl border border-brand-100 bg-white px-4 py-2.5 text-sm font-bold text-brand-900 hover:bg-brand-50">Tham gia phòng</button>
           <button aria-haspopup="dialog" onClick={() => showRoomForm('create')} className={buttonStyle}><span aria-hidden="true" className="mr-1">+</span> Tạo phòng</button>
         </JoinedRooms>
         <dialog ref={dialogRef} aria-labelledby="room-form-title" onCancel={(event) => { if (busy) event.preventDefault() }} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/40 sm:p-6">

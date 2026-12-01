@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Animation from '../../components/Animation'
 import { supabase } from '../../supabase'
 import RoomsPage from '../rooms/RoomsPage'
 
 const inputStyle = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base font-normal text-slate-900 focus:border-violet-600 focus:outline-2 focus:outline-violet-600'
-const primaryStyle = 'min-h-12 w-full rounded-xl bg-violet-700 px-4 py-3 font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50'
-const secondaryStyle = 'min-h-11 rounded-lg font-semibold text-violet-800 hover:text-violet-950 hover:underline disabled:opacity-50'
+const primaryStyle = 'min-h-12 w-full rounded-xl bg-brand-600 px-4 py-3 font-bold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50'
+const secondaryStyle = 'min-h-11 rounded-lg font-bold text-brand-700 hover:text-brand-900 hover:underline disabled:opacity-50'
 
 function PasswordField({ id, label, ...inputProps }) {
   const [visible, setVisible] = useState(false)
@@ -21,6 +21,39 @@ function PasswordField({ id, label, ...inputProps }) {
   </div>
 }
 
+function AuthShowcase({ mode }) {
+  const registering = mode === 'register'
+  const loggingIn = mode === 'login'
+  const title = registering ? 'Cuộc trò chuyện bắt đầu ở đây.' : loggingIn ? 'Tiếp tục câu chuyện của bạn.' : mode === 'updated' ? 'Sẵn sàng trò chuyện lại.' : 'Lấy lại quyền truy cập Chitchat.'
+  const description = registering ? 'Tạo tài khoản, mở phòng đầu tiên và gửi mã mời cho bạn bè.' : loggingIn ? 'Đăng nhập để mở lại các phòng đã tham gia và đọc tiếp tin nhắn.' : mode === 'updated' ? 'Bạn có thể quay lại các phòng đã tham gia.' : 'Dùng email đã đăng ký để khôi phục hoặc đặt mật khẩu mới.'
+
+  return <aside className="auth-showcase hidden min-w-0 flex-col justify-center p-10 text-white lg:flex xl:p-12">
+    <div aria-hidden="true" className="mb-8 h-1 w-10 rounded-full bg-violet-300" />
+    <div key={mode} className="auth-form-enter">
+      <h2 className="max-w-sm text-4xl leading-[1.13] font-extrabold tracking-tight text-balance xl:text-[2.75rem]">{title}</h2>
+      <p className="mt-4 max-w-sm leading-7 text-violet-100">{description}</p>
+      {(loggingIn || registering) && <div aria-hidden="true" className="mt-9 rounded-3xl border border-white/20 bg-white/10 p-4 shadow-xl shadow-black/15 xl:p-5">
+        <div className="mb-2 px-2 pt-1 text-xs font-bold tracking-wide text-violet-100">{registering ? 'Phòng đầu tiên của bạn' : 'Phòng đã tham gia'}</div>
+        <div className="flex items-center gap-3 rounded-2xl bg-white px-3 py-3 text-ink">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-lg font-extrabold text-brand-700">#</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-extrabold">Nhóm bạn thân</p>
+            <p className="mt-0.5 truncate text-xs text-slate-600">{registering ? 'Đặt tên cho phòng của bạn' : 'Mai · Cuối tuần gặp nhau nhé?'}</p>
+          </div>
+          {loggingIn && <span className="pr-1 text-lg font-bold text-brand-600">›</span>}
+        </div>
+        <div className="mt-2 flex items-center gap-3 rounded-2xl border border-white/15 px-3 py-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15 text-lg font-bold">{registering ? '↗' : '#'}</span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold">{registering ? 'Chia sẻ mã mời' : 'Nhóm học tập'}</p>
+            <p className="mt-0.5 truncate text-xs text-violet-100">{registering ? 'Gửi mã cho bạn muốn mời vào phòng' : 'An · Mình gửi tài liệu ở đây nhé.'}</p>
+          </div>
+        </div>
+      </div>}
+    </div>
+  </aside>
+}
+
 export default function AuthPage() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -32,6 +65,8 @@ export default function AuthPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('error_description') ? 'Liên kết không còn hợp lệ. Hãy yêu cầu email đặt lại mật khẩu mới.' : '')
   const [notice, setNotice] = useState('')
+  const headingRef = useRef(null)
+  const focusHeading = useRef(false)
   const registering = mode === 'register'
   const updating = mode === 'update'
   const forgot = mode === 'forgot'
@@ -46,7 +81,15 @@ export default function AuthPage() {
     return () => subscription.unsubscribe()
   }, [])
 
+  useEffect(() => {
+    if (!focusHeading.current) return
+    focusHeading.current = false
+    headingRef.current?.focus({ preventScroll: true })
+  }, [mode])
+
   function changeMode(next) {
+    if (next === mode) return
+    focusHeading.current = true
     setMode(next)
     setError('')
     setNotice('')
@@ -117,16 +160,23 @@ export default function AuthPage() {
   if (!loading && session && !updating && mode !== 'updated') return <RoomsPage key={session.user.id} session={session} onLogout={logout} signingOut={busy} logoutError={error} />
   const title = { login: 'Đăng nhập', register: 'Đăng ký', forgot: 'Quên mật khẩu', update: 'Đặt mật khẩu mới', updated: 'Đã đổi mật khẩu' }[mode]
 
-  return <main className="flex min-h-dvh items-center justify-center bg-slate-50 p-3 text-slate-900 sm:p-6">
-    <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-center gap-3 border-b border-violet-100 bg-linear-to-br from-violet-100 via-violet-50 to-white px-5 py-5 sm:px-8 sm:py-6">
+  return <main className="flex min-h-dvh items-start justify-center bg-canvas px-3 pt-8 pb-4 text-ink sm:items-center sm:p-6">
+    <div className="grid w-full max-w-md overflow-hidden rounded-[1.75rem] border border-brand-100 bg-white shadow-xl shadow-brand-900/5 lg:max-w-5xl lg:grid-cols-2">
+      <AuthShowcase mode={mode} />
+      <div className="min-w-0 self-center">
+      <header className="flex items-center gap-3 px-5 pt-6 sm:px-8 lg:px-12 lg:pt-10">
         <img src="/favicon.svg" alt="" width="44" height="44" className="size-11 shrink-0" />
-        <span className="text-xl font-bold tracking-tight text-violet-950">Chitchat</span>
-        {!loading && mode === 'login' && <Animation name="chat-conversation" loop className="ml-auto size-11 shrink-0" />}
+        <span className="text-xl font-extrabold tracking-tight text-ink">Chitchat</span>
+        {!loading && (mode === 'login' || registering) && <Animation name="chat-conversation" loop className="ml-auto size-11 shrink-0" />}
       </header>
-      <section aria-labelledby={loading ? undefined : 'auth-title'} className="p-5 sm:p-8">
+      {!loading && (mode === 'login' || registering) && <div role="group" aria-label="Chế độ tài khoản" data-mode={mode} className="auth-switch mx-5 mt-5 grid grid-cols-2 rounded-2xl border border-brand-100 bg-brand-50 p-1 sm:mx-8 lg:mx-12">
+        <span aria-hidden="true" className="auth-switch-indicator rounded-xl bg-white shadow-sm shadow-brand-900/10" />
+        <button type="button" aria-pressed={!registering} disabled={busy} onClick={() => changeMode('login')} className="relative min-h-11 rounded-xl px-2 text-sm font-bold text-slate-600 hover:text-brand-700 aria-pressed:text-brand-700 disabled:opacity-60">Đăng nhập</button>
+        <button type="button" aria-pressed={registering} disabled={busy} onClick={() => changeMode('register')} className="relative min-h-11 rounded-xl px-2 text-sm font-bold text-slate-600 hover:text-brand-700 aria-pressed:text-brand-700 disabled:opacity-60">Đăng ký</button>
+      </div>}
+      <section key={mode} aria-labelledby={loading ? undefined : 'auth-title'} className="auth-form-enter px-5 pt-6 pb-6 sm:px-8 sm:pb-8 lg:px-12 lg:pb-10">
       {loading ? <p role="status">Đang tải phiên đăng nhập…</p> : <>
-        <h1 id="auth-title" className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+        <h1 ref={headingRef} id="auth-title" tabIndex={-1} className="text-3xl font-extrabold tracking-tight outline-none sm:text-4xl">{registering ? 'Tạo tài khoản' : title}</h1>
         {forgot && <p className="mt-2 text-sm text-slate-600">Nhập email để nhận liên kết đặt lại mật khẩu.</p>}
         {mode === 'updated' ? <button onClick={() => changeMode('login')} className={`mt-5 ${primaryStyle}`}>Tiếp tục vào phòng trò chuyện</button> : <form onSubmit={submit} className="mt-5 space-y-4">
           {registering && <label className="block text-sm font-medium">Tên hiển thị<input required maxLength={50} autoComplete="nickname" value={name} onChange={(e) => setName(e.target.value)} className={`mt-2 ${inputStyle}`} /></label>}
@@ -140,7 +190,6 @@ export default function AuthPage() {
           {error && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
           <button disabled={busy} className={primaryStyle}>{busy ? 'Đang xử lý…' : forgot ? 'Gửi email đặt lại' : updating ? 'Lưu mật khẩu mới' : title}</button>
         </form>}
-        {(mode === 'login' || registering) && <p className="mt-4 border-t border-slate-200 pt-2 text-center text-sm text-slate-600">{registering ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}<button disabled={busy} onClick={() => changeMode(registering ? 'login' : 'register')} className={secondaryStyle}>{registering ? 'Đăng nhập' : 'Đăng ký'}</button></p>}
         {(forgot || updating) && <button disabled={busy} onClick={() => { if (updating && session) void logout(); else changeMode('login') }} className={`mt-3 text-sm ${secondaryStyle}`}>Quay lại đăng nhập</button>}
       </>}
       {notice && <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -148,6 +197,7 @@ export default function AuthPage() {
         <p>{notice}</p>
       </div>}
       </section>
+      </div>
     </div>
   </main>
 }

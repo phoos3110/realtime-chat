@@ -279,13 +279,13 @@ export default function Room({ id, user, onBack }) {
     }
   }
 
-  return <section ref={roomRef} aria-labelledby="chat-room-name" className="fixed inset-x-0 top-[var(--chat-top,0px)] z-10 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden bg-white sm:static sm:z-auto sm:h-[75dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-sm">
-    <header className="shrink-0 border-b border-violet-100 bg-gradient-to-br from-violet-50 to-white px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:py-3">
+  return <section ref={roomRef} aria-labelledby="chat-room-name" className="fixed inset-x-0 top-[var(--chat-top,0px)] z-10 flex h-[var(--chat-height,100dvh)] flex-col overflow-hidden bg-white sm:static sm:z-auto sm:h-[75dvh] sm:rounded-3xl sm:border sm:border-brand-100 sm:shadow-lg sm:shadow-brand-900/5">
+    <header className="shrink-0 border-b border-brand-100 bg-white px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:py-3">
       <div className="flex items-center justify-between gap-2">
-        <button onClick={goBack} className="min-h-11 rounded-lg px-2 text-sm font-medium text-violet-800 hover:bg-violet-100"><span aria-hidden="true">← </span>Về danh sách</button>
-        <button aria-haspopup="dialog" onClick={() => { setCopyError(''); inviteRef.current.showModal() }} className="min-h-11 rounded-lg bg-violet-100 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-200">Mời bạn</button>
+        <button onClick={goBack} className="min-h-11 rounded-xl px-2 text-sm font-bold text-brand-700 hover:bg-brand-50"><span aria-hidden="true">← </span>Về danh sách</button>
+        <button aria-haspopup="dialog" onClick={() => { setCopyError(''); inviteRef.current.showModal() }} className="min-h-11 rounded-xl bg-brand-100 px-4 text-sm font-bold text-brand-900 hover:bg-brand-200">Mời bạn</button>
       </div>
-      <h2 id="chat-room-name" className="line-clamp-2 wrap-anywhere text-xl font-bold tracking-tight">{room?.name || 'Phòng chat'}</h2>
+      <h2 id="chat-room-name" className="mt-1 line-clamp-2 wrap-anywhere text-xl font-extrabold tracking-tight sm:text-2xl">{room?.name || 'Phòng chat'}</h2>
       <div role="status" className="mt-1 flex min-h-7 items-center gap-2 text-sm text-slate-600">
         {online ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
           : <Animation name="no-internet" className="size-7 shrink-0" />}
@@ -309,7 +309,7 @@ export default function Room({ id, user, onBack }) {
       </dialog>
     </header>
     <div className="relative flex min-h-0 flex-1 flex-col">
-    <div ref={scrollRef} onScroll={handleLogScroll} tabIndex={0} role="log" aria-live="polite" aria-label="Tin nhắn trong phòng" className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-600 [overflow-anchor:none]">
+    <div ref={scrollRef} onScroll={handleLogScroll} tabIndex={0} role="log" aria-live="polite" aria-label="Tin nhắn trong phòng" className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 sm:px-6 [overflow-anchor:none]">
       {hasOlder && <button disabled={loadingOlder || !online} onClick={loadOlder} className="mx-auto block min-h-11 rounded border border-gray-300 px-4 text-sm disabled:opacity-50">{loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ'}</button>}
       {loading && <div role="status" className="text-center text-slate-600">
         <Animation name="chat-loading" loop className="mx-auto size-16" />
@@ -327,7 +327,7 @@ export default function Room({ id, user, onBack }) {
             {message.day === today ? 'Hôm nay' : dayFormat.format(message.date)}
           </p>}
           <div className={`flex ${startsGroup && !startsDay ? 'mt-4' : 'mt-1'} ${own ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2 ${own ? 'rounded-br-md bg-violet-700 text-white' : 'rounded-bl-md border border-slate-200 bg-white'}`}>
+            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 shadow-sm sm:max-w-[70%] ${own ? 'rounded-tr-md bg-brand-600 text-white' : 'rounded-tl-md border border-brand-100 bg-white'}`}>
               {startsGroup && <p className="mb-1 wrap-anywhere text-sm font-semibold">{own ? 'Bạn' : message.sender_name}</p>}
               <p className="wrap-anywhere whitespace-pre-wrap">{message.content}</p>
               {endsGroup && <time className={`mt-1 block text-xs ${own ? 'text-violet-100' : 'text-slate-600'}`} dateTime={message.created_at}>{timeFormat.format(message.date)}</time>}
@@ -343,9 +343,9 @@ export default function Room({ id, user, onBack }) {
     </div>}
     </div>
     {error && <p role="alert" className="max-h-24 shrink-0 overflow-y-auto px-4 pb-2 text-sm text-red-700">{error}</p>}
-    <form onSubmit={send} className="flex shrink-0 items-end gap-2 border-t border-gray-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <form onSubmit={send} className="flex shrink-0 items-end gap-2 border-t border-brand-100 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
       <textarea ref={inputRef} aria-label="Tin nhắn" rows={1} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={handleComposerKey} disabled={sending || !!pending} maxLength={2000} placeholder={pending ? 'Gửi lại tin đang chờ trước' : 'Nhập tin nhắn…'} className="max-h-[min(7.125rem,30dvh)] min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-base leading-6 focus:border-violet-600 focus:outline-2 focus:outline-violet-600 disabled:bg-slate-50" />
-      <button disabled={sending || !online || !room || (!pending && !text.trim())} className="min-h-11 shrink-0 rounded-xl bg-violet-700 px-4 font-semibold text-white hover:bg-violet-800 disabled:opacity-50">{sending ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Gửi'}</button>
+      <button disabled={sending || !online || !room || (!pending && !text.trim())} className="min-h-11 shrink-0 rounded-xl bg-brand-600 px-4 font-bold text-white hover:bg-brand-700 disabled:opacity-50 sm:px-5">{sending ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Gửi'}</button>
     </form>
     {pending && !sending && <button className="min-h-11 shrink-0 px-3 text-sm text-violet-800 underline" onClick={() => setConfirmation({
       title: 'Bỏ trạng thái chờ?',

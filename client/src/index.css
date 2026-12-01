@@ -1,15 +1,77 @@
 ﻿@import 'tailwindcss';
 
+@import '@fontsource-variable/plus-jakarta-sans';
+
+@theme {
+  --color-brand-50: #f2efff;
+  --color-brand-100: #e8e1ff;
+  --color-brand-200: #d9ccff;
+  --color-brand-600: #6336dd;
+  --color-brand-700: #542bc4;
+  --color-brand-900: #2d195b;
+  --color-canvas: #f6f5fa;
+  --color-ink: #201a36;
+}
+
 :root {
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  color: #1e293b;
-  background: #f7f8fc;
+  font-family: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  color: var(--color-ink);
+  background: var(--color-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 body { margin: 0; min-width: 320px; }
-button, input { font: inherit; }
+button, input, textarea { font-family: inherit; }
 button { cursor: pointer; }
-button:focus-visible, a:focus-visible { outline: 2px solid #7c3aed; outline-offset: 3px; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--color-brand-600); outline-offset: 3px; }
 ::selection { background: #ddd6fe; color: #4c1d95; }
+
+.auth-showcase {
+  background:
+    radial-gradient(ellipse at 90% 80%, #7145d8 0%, transparent 55%),
+    radial-gradient(ellipse at 15% 0%, #50309b 0%, transparent 55%),
+    #251747;
+}
+
+.auth-switch {
+  position: relative;
+  isolation: isolate;
+}
+
+.auth-switch-indicator {
+  position: absolute;
+  z-index: -1;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+}
+
+.auth-switch[data-mode='register'] .auth-switch-indicator {
+  transform: translateX(100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-switch-indicator {
+    transition: transform 240ms cubic-bezier(0.2, 0.7, 0.25, 1);
+  }
+
+  .auth-form-enter {
+    animation: auth-form-enter 220ms ease-out both;
+  }
+
+  button, summary {
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  }
+}
+
+@keyframes auth-form-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

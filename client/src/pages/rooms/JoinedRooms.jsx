@@ -84,35 +84,35 @@ export default function JoinedRooms({ userId, onOpen, children }) {
     })
   }
 
-  return <section aria-labelledby="joined-rooms-heading" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 bg-gradient-to-br from-violet-50 to-white p-4 sm:p-6">
-      <h2 id="joined-rooms-heading" className="text-2xl font-bold tracking-tight">Phòng đã tham gia</h2>
+  return <section aria-labelledby="joined-rooms-heading">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-4 sm:mb-6">
+      <h2 id="joined-rooms-heading" className="text-3xl font-extrabold tracking-tight sm:text-4xl">Phòng đã tham gia</h2>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
-    <div className="p-4 sm:p-6">
+    <div className="rounded-3xl border border-brand-100 bg-white p-3 shadow-lg shadow-brand-900/5 sm:p-5">
     <div className="flex justify-end">
-      <button onClick={refresh} disabled={loading || !!deletingId} className="min-h-11 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50">Làm mới</button>
+      <button onClick={refresh} disabled={loading || !!deletingId} className="min-h-11 rounded-xl px-3 text-sm font-bold text-brand-700 hover:bg-brand-50 disabled:opacity-50">Làm mới</button>
     </div>
     {deleteError && <p role="alert" className="mt-4 text-sm text-red-700">{deleteError}</p>}
     {loading ? <p role="status" className="mt-5 text-gray-500">Đang tải danh sách phòng…</p>
       : error ? <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>
-      : rooms.length === 0 ? <div className="mt-2 rounded-xl border border-dashed border-violet-200 bg-violet-50/60 px-4 py-6 text-center text-slate-600">
+      : rooms.length === 0 ? <div className="mt-2 rounded-2xl bg-brand-50 px-4 py-8 text-center text-slate-600">
         <Animation name="no-chats" className="mx-auto mb-2 h-28 w-40 max-w-full" />
-        <p>Bạn chưa tham gia phòng nào.</p>
+        <p className="font-bold text-ink">Bạn chưa tham gia phòng nào.</p>
       </div>
-      : <ul className="mt-2 space-y-2">
+      : <ul className="mt-2 divide-y divide-brand-100">
         {rooms.map((item) => {
           const name = item.name || `Phòng ${item.id.slice(0, 8)}`
           const isOwner = item.owner_id === userId
           const message = item.last_message?.[0]
           const activity = activityTime(item)
-          return <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-xl border border-slate-200 p-2 hover:border-violet-200">
-            <button disabled={!!deletingId} onClick={() => onOpen(item.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-violet-50 disabled:opacity-50">
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-100 font-bold text-violet-700">#</span>
-              <span className="min-w-0 flex-1">
-                <span className="block wrap-anywhere font-semibold">{name}</span>
-                <span className="block truncate text-sm text-slate-600">{message ? `${message.sender_id === userId ? 'Bạn' : message.sender_name} · ${message.content}` : 'Chưa có tin nhắn'}</span>
-                <time dateTime={activity} className="mt-0.5 block text-xs text-slate-600">{activityFormat.format(new Date(activity))}</time>
+          return <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1 py-2">
+            <button disabled={!!deletingId} onClick={() => onOpen(item.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left hover:bg-brand-50 disabled:opacity-50 sm:gap-4 sm:p-3">
+              <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-100 text-lg font-extrabold text-brand-700 sm:size-12">#</span>
+              <span className="grid min-w-0 flex-1 items-baseline gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <span className="block wrap-anywhere font-bold">{name}</span>
+                <span className="mt-0.5 block truncate text-sm text-slate-600 sm:col-start-1">{message ? `${message.sender_id === userId ? 'Bạn' : message.sender_name} · ${message.content}` : 'Chưa có tin nhắn'}</span>
+                <time dateTime={activity} className="mt-0.5 text-xs text-slate-600 sm:col-start-2 sm:row-start-1 sm:whitespace-nowrap">{activityFormat.format(new Date(activity))}</time>
               </span>
             </button>
             <details name="room-actions" className="group">
